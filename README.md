@@ -127,6 +127,33 @@ Pass **--suppliers suppliers.csv** with a required **sku** column and any of the
 
 See [examples/suppliers.csv](examples/suppliers.csv).
 
+### Renamed SKUs and aliases
+
+Pass **--aliases aliases.csv** to combine old and new SKU names:
+
+```csv
+alias,sku
+CAP-BLACK-OLD,CAP-BLK
+CAP-BLK-2025,CAP-BLK
+```
+
+Aliases apply to orders, inventory, supplier settings, incoming shipments, and bundle definitions. Chains are followed to the final SKU; cycles and repeated aliases are errors. Stock under old and new SKUs is added together, and purchase orders use the final SKU. The final SKU's title, cost, and supplier take precedence when present. Different SKUs may share a location when they are aliases, but duplicate rows for the identical SKU and location remain errors. Supplier settings for the final SKU override alias settings.
+
+### Bundles
+
+Pass **--bundles bundles.csv** for products that are assembled from other inventory when sold:
+
+```csv
+bundle_sku,component_sku,quantity
+GIFT-SET,CAP-BLK,1
+GIFT-SET,SOAP-02,2
+LARGE-GIFT,GIFT-SET,2
+```
+
+Selling one **GIFT-SET** adds demand for one black cap and two soaps. Bundles can contain other bundles; cycles are rejected. If **quantity** is omitted as a column, each component defaults to one unit; a blank quantity is an error. Bundle definitions affect only the orders in which the bundle SKU appears, so exports that already list individual components are not expanded twice.
+
+Bundles are not purchased themselves. Record their stock and incoming shipments under the component SKUs. A bundle with its own stock or incoming units is an error; for a preassembled product that is purchased as a unit, keep it as an ordinary inventory SKU. Missing components produce warnings. Use **--ignore-case** to match bundle and alias SKUs case-insensitively.
+
 ### Incoming shipments
 
 Pass **--incoming incoming.csv** with columns **sku,quantity,expected_date**. Dates are optional. This file **replaces** the incoming totals in the inventory file for the whole run, preventing double counting.
@@ -164,6 +191,8 @@ A critical item normally orders its usual replenishment quantity. If enough inco
 | --incoming CSV | None | Incoming shipment file |
 | --incoming-days N | SKU lead time | Arrival delay for undated or overdue shipments |
 | --location NAME | All | Include an inventory location; repeat for multiple locations |
+| --aliases CSV | None | Map old SKUs to current SKUs |
+| --bundles CSV | None | Expand bundle sales into component demand |
 | --ignore-case | Off | Match SKUs case-insensitively |
 | --as-of DATE | today | YYYY-MM-DD, today, or latest |
 | --lookback N | 30 | Days in the sales window |
@@ -213,7 +242,7 @@ print(plan.summary())
 - Fully refunded orders count as historical demand unless **--exclude-refunded** is set. Partial refunds are not subtracted.
 - Filtering inventory by location does not filter sales, which are treated as store-wide.
 - All costs are assumed to use one currency.
-- Bundles and renamed SKUs need to be mapped to consistent inventory SKUs before planning.
+- Bundles and renamed SKUs are recognized only when **--bundles** or **--aliases** is provided.
 - Statistical safety stock assumes independent daily demand.
 - Export a complete date range. If the available history is shorter than the lookback, set **--history-start**.
 

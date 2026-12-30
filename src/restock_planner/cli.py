@@ -12,6 +12,7 @@ from typing import Optional
 
 from . import __version__
 from .inputs import InputError, parse_date, read_incoming, read_inventory, read_orders, read_suppliers, sku_normalizer
+from .mapping import map_inputs, read_aliases, read_bundles
 from .planner import STATUS_ORDER, Options, build_plan
 from .render import plain, purchase_orders, render
 
@@ -32,6 +33,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="assumed arrival delay for undated or overdue shipments (default: SKU lead time)")
     p.add_argument("--location", action="append", metavar="NAME",
                    help="include only this inventory location; repeatable (sales are still store-wide)")
+    p.add_argument("--aliases", metavar="CSV", help="renamed SKUs CSV (alias,sku); combines alias sales and inventory")
+    p.add_argument("--bundles", metavar="CSV", help="bundles CSV (bundle_sku,component_sku,quantity); converts bundle sales into component demand")
     p.add_argument("--ignore-case", action="store_true", help="match SKUs case-insensitively")
     p.add_argument("--as-of", default="today", metavar="DATE",
                    help="planning date YYYY-MM-DD, 'today', or 'latest' (latest order date in the files)")
@@ -103,6 +106,13 @@ def run(args: argparse.Namespace) -> int:
     suppliers = read_suppliers(args.suppliers, key) if args.suppliers else {}
     incoming = read_incoming(args.incoming, key) if args.incoming else None
 
+    if args.aliases or args.bundles:
+        aliases = read_aliases(args.aliases, key) if args.aliases else {}
+        bundles = read_bundles(args.bundles, key, aliases) if args.bundles else {}
+        orders, inventory, suppliers, incoming = map_inputs(
+            orders, inventory, suppliers, incoming, warnings, aliases, bundles
+        )
+
     if args.as_of == "today":
         as_of = date.today()
     elif args.as_of == "latest":
@@ -167,7 +177,7 @@ def run(args: argparse.Namespace) -> int:
         outputs.append((Path(args.output), report))
 
     inputs = [Path(p) for p in args.orders]
-    inputs += [Path(p) for p in (args.inventory, args.suppliers, args.incoming) if p]
+    inputs += [Path(p) for p in (args.inventory, args.suppliers, args.incoming, args.aliases, args.bundles) if p]
     for n, (path, _) in enumerate(outputs):
         if any(same_file(path, src) for src in inputs):
             raise InputError(f"{path}: refusing to overwrite an input file")
