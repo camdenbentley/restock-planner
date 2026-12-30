@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "restock-planner"
-version = "0.1.0"
+version = "0.2.0"
 description = "Plan inventory reorders from Shopify order and inventory CSV exports: forecast stockouts, calculate purchase quantities, and create supplier purchase orders."
 readme = "README.md"
 license = { text = "MIT" }

@@ -160,6 +160,25 @@ Pass **--incoming incoming.csv** with columns **sku,quantity,expected_date**. Da
 
 Undated and overdue shipments are assumed to arrive after the SKU's lead time. Change that assumption with **--incoming-days**. Overdue shipments produce a warning.
 
+### Seasonal demand and promotions
+
+Pass **--seasonal seasons.csv** to vary forecast demand by date. Both start and end dates are inclusive.
+
+```csv
+start_date,end_date,multiplier,sku,name
+2027-01-01,2027-01-07,1.5,*,New Year promotion
+11-20,11-30,2.0,,November campaign
+12-20,01-02,0.5,TOTE-01,Winter slowdown
+```
+
+Use **YYYY-MM-DD** for a single period or **MM-DD** for a period that repeats every year. Annual periods can cross New Year. A blank **sku** or ***** applies to every product. A product-specific rule overrides a general rule; overlapping rules for the same scope are errors. Multipliers range from 0 to 1000, where 0 means no demand. Unlisted dates use 1. Seasonal multipliers are combined with **--demand-multiplier**, and **--aliases** also applies to seasonal rules.
+
+The forecast uses each future day's demand to calculate stockouts, safety stock, reorder dates, and order quantities. When seasonal rules are active, the reported **Daily** demand and daily standard deviation are adjusted by the average seasonal factor over the lead time and coverage period.
+
+By default, historical sales are used as recorded. Add **--normalize-seasonality** to divide historical sales by the seasonal factor for each past day before estimating baseline demand. Use this when your rules also describe the historical sales window. Historical days with a multiplier of 0 are excluded from that estimate. Units sold and trend still describe actual sales.
+
+Seasonal projections look up to 3,650 days ahead. If no stockout or reorder occurs within that period, the corresponding date is left blank.
+
 ## How the plan is calculated
 
 1. **Demand:** Divide units sold by the number of calendar days in the sales window, including days with no sales. The window ends on and includes the planning date. The default planning date is today; use **--as-of latest** to plan as of the latest order. **--method weighted** averages the full-window rate and the recent rate equally. The recent period is the shorter of 14 days and half the window, with a minimum of one day.
@@ -203,6 +222,8 @@ A critical item normally orders its usual replenishment quantity. If enough inco
 | --service-level PCT | 95 | Service level for safety stock, from 50 to 99.9 |
 | --safety-days N | Statistical | Fixed safety stock in days |
 | --demand-multiplier X | 1 | Multiply estimated demand |
+| --seasonal CSV | None | Seasonal or promotional demand multipliers |
+| --normalize-seasonality | Off | Remove seasonal effects from historical sales |
 | --overstock-days N | 120 | Threshold for overstock |
 | --ahead N | 0 | Include orders due within N days |
 | --budget AMOUNT | None | Maximum purchase cost; requires costs for recommended items |
@@ -238,7 +259,7 @@ print(plan.summary())
 
 ## Limitations
 
-- Historical sales during stockouts can underestimate demand. The tool does not automatically infer past stockouts or seasonal patterns.
+- Historical sales during stockouts can underestimate demand. The tool does not automatically infer past stockouts or seasonal patterns; supply expected seasonal changes with **--seasonal**.
 - Fully refunded orders count as historical demand unless **--exclude-refunded** is set. Partial refunds are not subtracted.
 - Filtering inventory by location does not filter sales, which are treated as store-wide.
 - All costs are assumed to use one currency.

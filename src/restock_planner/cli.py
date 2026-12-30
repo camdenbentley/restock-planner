@@ -13,6 +13,7 @@ from typing import Optional
 from . import __version__
 from .inputs import InputError, parse_date, read_incoming, read_inventory, read_orders, read_suppliers, sku_normalizer
 from .mapping import map_inputs, read_aliases, read_bundles
+from .seasonal import read_seasons
 from .planner import STATUS_ORDER, Options, build_plan
 from .render import plain, purchase_orders, render
 
@@ -51,6 +52,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--safety-days", type=float, metavar="N", help="use fixed days of safety stock instead")
     p.add_argument("--demand-multiplier", type=float, default=1.0, metavar="X",
                    help="scale demand, e.g. 1.25 for an expected 25%% increase")
+    p.add_argument("--seasonal", metavar="CSV",
+                   help="seasonal demand CSV (start_date,end_date,multiplier, optional sku,name)")
+    p.add_argument("--normalize-seasonality", action="store_true",
+                   help="remove the effect of seasonal rules from historical sales before forecasting; requires --seasonal")
     p.add_argument("--overstock-days", type=int, default=120, metavar="N",
                    help="flag items without incoming stock whose cover exceeds this many days")
     p.add_argument("--ahead", type=int, default=0, metavar="N",
@@ -113,6 +118,13 @@ def run(args: argparse.Namespace) -> int:
             orders, inventory, suppliers, incoming, warnings, aliases, bundles
         )
 
+    seasons = []
+    if args.normalize_seasonality and not args.seasonal:
+        raise InputError("--normalize-seasonality requires --seasonal")
+    if args.seasonal:
+        season_aliases = read_aliases(args.aliases, key) if args.aliases else {}
+        seasons = read_seasons(args.seasonal, key, season_aliases)
+
     if args.as_of == "today":
         as_of = date.today()
     elif args.as_of == "latest":
@@ -143,6 +155,8 @@ def run(args: argparse.Namespace) -> int:
             exclude_refunded=args.exclude_refunded,
             budget=args.budget,
             incoming_days=args.incoming_days,
+            seasons=seasons,
+            normalize_seasons=args.normalize_seasonality,
         )
         plan = build_plan(orders, inventory, options, suppliers, incoming, warnings)
     except OverflowError as exc:
@@ -177,7 +191,7 @@ def run(args: argparse.Namespace) -> int:
         outputs.append((Path(args.output), report))
 
     inputs = [Path(p) for p in args.orders]
-    inputs += [Path(p) for p in (args.inventory, args.suppliers, args.incoming, args.aliases, args.bundles) if p]
+    inputs += [Path(p) for p in (args.inventory, args.suppliers, args.incoming, args.aliases, args.bundles, args.seasonal) if p]
     for n, (path, _) in enumerate(outputs):
         if any(same_file(path, src) for src in inputs):
             raise InputError(f"{path}: refusing to overwrite an input file")

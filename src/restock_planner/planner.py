@@ -11,6 +11,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 
 from .inputs import Incoming, InputError, Order, Stock, Supplier
+from .seasonal import MAX_PROJECTION, Calendar, Forecast, Season, seasonal_stockout
 
 STATUS_ORDER = {
     "critical": 0,
@@ -40,6 +41,8 @@ class Options:
     exclude_refunded: bool = False
     budget: Optional[float] = None
     incoming_days: Optional[int] = None
+    seasons: list[Season] = field(default_factory=list)
+    normalize_seasons: bool = False
 
 
 @dataclass
@@ -151,6 +154,70 @@ def validate(o: Options) -> None:
     check(o.method in ("average", "weighted"), "method must be average or weighted")
     if o.history_start is not None:
         check(o.history_start <= o.as_of, "history start cannot be after as-of date")
+    if o.normalize_seasons and not o.seasons:
+        check(False, "normalizing seasonal history requires seasonal rules")
+
+
+class SeasonalPlan:
+    """Calculate time-dependent safety stock and reorder thresholds."""
+
+    def __init__(self, forecast: Forecast, o: Options, std_base: float, z: float, lead: int, cover: int):
+        self.f = forecast
+        self.o = o
+        self.std_base = std_base
+        self.z = z
+        self.lead = lead
+        self.cover = cover
+        self.squares = [0.0]
+
+    def levels(self, day: int) -> tuple[int, int, int]:
+        f, lead, cover = self.f, self.lead, self.cover
+        end = day + lead + cover
+        f.ensure(end)
+        if self.o.safety_days is not None:
+            safety = ceil_units(f.average(day, end) * self.o.safety_days)
+        else:
+            if self.std_base and lead and f.daily > 0:
+                for i in range(len(self.squares) - 1, day + lead):
+                    factor = f.rates[i] / f.daily
+                    self.squares.append(self.squares[-1] + factor * factor)
+                variance = max(0.0, self.squares[day + lead] - self.squares[day])
+                safety = ceil_units(self.z * self.std_base * math.sqrt(variance))
+            else:
+                safety = 0
+        reorder = ceil_units(f.between(day, day + lead) + safety)
+        target = ceil_units(f.between(day, end) + safety)
+        return safety, reorder, target
+
+    def reorder_time(self, position: float) -> Optional[float]:
+        f = self.f
+        limit = min(MAX_PROJECTION, date.max.toordinal() - f.as_of.toordinal() - self.lead - self.cover)
+        for day in range(max(0, limit) + 1):
+            _, reorder, _ = self.levels(day)
+            remaining = position - f.at(day)
+            if remaining <= reorder:
+                return float(day)
+            f.ensure(day + 1)
+            rate = f.rates[day]
+            if rate > 0:
+                fraction = (remaining - reorder) / rate
+                if fraction < 1:
+                    return day + fraction
+        return None
+
+
+def normalized_history(series: list[int], factors: list[float], recent_days: int,
+                       method: str, sku: str) -> tuple[float, float]:
+    values = [v / factor if factor > 0 else None for v, factor in zip(series, factors)]
+    valid = [v for v in values if v is not None]
+    if not valid:
+        raise InputError(f"SKU '{sku}': every historical day has a zero seasonal multiplier; cannot normalize history")
+    average = sum(valid) / len(valid)
+    recent_values = [v for v in values[-recent_days:] if v is not None]
+    recent = sum(recent_values) / len(recent_values) if recent_values else average
+    base = average if method == "average" else 0.5 * average + 0.5 * recent
+    std = statistics.pstdev(valid) if len(valid) > 1 else 0.0
+    return base, std
 
 
 def days_until_stockout(available: float, daily: float, receipts: dict[int, int]) -> Optional[float]:
@@ -255,6 +322,11 @@ def build_plan(
                 shipments[sku].append(Incoming(sku, st.incoming))
 
     z = statistics.NormalDist().inv_cdf(o.service_level / 100)
+    calendar = Calendar(o.seasons) if o.seasons else None
+    if calendar:
+        unknown_seasons = sorted(s for s in calendar.groups if s is not None and s not in inventory)
+        if unknown_seasons:
+            warn.append("Seasonal rules for unknown SKU(s): " + ", ".join(unknown_seasons[:10]) + ".")
     recent_days = max(1, min(14, days // 2)) if days >= 2 else 1
     undated = 0
     items: list[PlanItem] = []
@@ -265,8 +337,12 @@ def build_plan(
         average = sum(series) / days
         recent = sum(series[-recent_days:]) / recent_days
         base = average if o.method == "average" else 0.5 * average + 0.5 * recent
+        std_base = statistics.pstdev(series) if days > 1 else 0.0
+        if calendar and o.normalize_seasons:
+            factors = [calendar.factor(sku, start + timedelta(days=i)) for i in range(days)]
+            base, std_base = normalized_history(series, factors, recent_days, o.method, sku)
         daily = base * o.demand_multiplier
-        std = (statistics.pstdev(series) if days > 1 else 0.0) * o.demand_multiplier
+        std = std_base * o.demand_multiplier
         trend = None
         if days >= 2:
             previous = series[:-recent_days]
@@ -280,12 +356,18 @@ def build_plan(
         pack = sup.case_pack or 1
         unit_cost = sup.unit_cost if sup.unit_cost is not None else st.unit_cost
 
-        if o.safety_days is not None:
+        seasonal = None
+        if calendar:
+            forecast = Forecast(calendar, sku, o.as_of, daily)
+            seasonal = SeasonalPlan(forecast, o, std, z, lead, cover)
+            safety, reorder_point, target = seasonal.levels(0)
+        elif o.safety_days is not None:
             safety = ceil_units(daily * o.safety_days)
         else:
             safety = ceil_units(z * std * math.sqrt(lead))
-        reorder_point = ceil_units(daily * lead + safety)
-        target = ceil_units(daily * (lead + cover) + safety)
+        if not seasonal:
+            reorder_point = ceil_units(daily * lead + safety)
+            target = ceil_units(daily * (lead + cover) + safety)
 
         receipts: dict[int, int] = defaultdict(int)
         in_total = 0
@@ -307,17 +389,35 @@ def build_plan(
             receipts[offset] += sh.quantity
 
         position = st.available + in_total
-        stockout = days_until_stockout(st.available, daily, receipts)
         reorder_in: Optional[float] = None
         status = "ok"
+        beyond_projection = False
+        no_future_demand = False
 
-        if daily > 0:
-            reorder_in = max(0.0, (position - reorder_point) / daily)
+        if seasonal:
+            if daily > 0 and not sup.discontinued:
+                stockout, beyond_projection = seasonal_stockout(st.available, seasonal.f, receipts)
+                reorder_in = seasonal.reorder_time(position)
+                # A forecast with no future demand should not trigger a purchase.
+                limit = min(MAX_PROJECTION + lead + cover, date.max.toordinal() - o.as_of.toordinal() + 1)
+                if seasonal.f.cumulative[-1] <= 0:
+                    seasonal.f.ensure(limit)
+                if seasonal.f.cumulative[-1] <= 0:
+                    stockout = None
+                    reorder_in = None
+                    beyond_projection = False
+                    no_future_demand = True
+            else:
+                stockout = None
+        else:
+            stockout = days_until_stockout(st.available, daily, receipts)
+            if daily > 0:
+                reorder_in = max(0.0, (position - reorder_point) / daily)
 
         if sup.discontinued:
             status = "discontinued"
             reorder_in = None
-        elif daily <= 0:
+        elif daily <= 0 or no_future_demand:
             status = "no_sales"
             reorder_in = None
         elif st.available <= 0 or (stockout is not None and stockout < lead):
@@ -326,7 +426,8 @@ def build_plan(
         elif position <= reorder_point:
             status = "reorder"
             reorder_in = 0.0
-        elif in_total == 0 and stockout is not None and stockout > max(o.overstock_days, lead + cover):
+        elif in_total == 0 and ((stockout is not None and stockout > max(o.overstock_days, lead + cover))
+                                or (beyond_projection and MAX_PROJECTION > max(o.overstock_days, lead + cover))):
             status = "overstock"
         elif o.ahead and reorder_in is not None and reorder_in <= o.ahead:
             status = "upcoming"
@@ -337,11 +438,21 @@ def build_plan(
             if status == "upcoming" and reorder_in is not None:
                 # Plan the quantity for the future reorder date, after intervening sales.
                 future_day = math.floor(reorder_in + 1e-9)
-                need = target - (position - daily * future_day)
+                if seasonal:
+                    future_target = seasonal.levels(future_day)[2]
+                    need = future_target - (position - seasonal.f.between(0, future_day))
+                else:
+                    need = target - (position - daily * future_day)
             if need <= 1e-9 and status == "critical":
                 # Late existing shipments may cover total demand but leave a near-term gap.
-                need = daily * cover
+                need = seasonal.f.between(lead, lead + cover) if seasonal else daily * cover
             suggested = round_order(need, moq, pack)
+
+        reported_daily, reported_std = daily, std
+        if seasonal:
+            factor = seasonal.f.factor_average(0, lead + cover)
+            reported_daily = daily * factor
+            reported_std = std * factor
 
         item = PlanItem(
             sku=sku,
@@ -351,8 +462,8 @@ def build_plan(
             available=st.available,
             incoming=in_total,
             units_sold=sum(series),
-            daily_demand=round(daily, 4),
-            daily_std=round(std, 4),
+            daily_demand=round(reported_daily, 4),
+            daily_std=round(reported_std, 4),
             trend_pct=trend,
             lead_time_days=lead,
             cover_days=cover,
