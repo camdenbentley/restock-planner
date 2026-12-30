@@ -1,0 +1,102 @@
+Name,Created at,Financial Status,Cancelled at,Lineitem quantity,Lineitem name,Lineitem sku
+#1001,2026-11-30 10:30:00 -0600,paid,,3,Linen Cap - Black,CAP-BLK
+#1001,,,,1,Linen Cap - Natural,CAP-NAT
+#1001,,,,1,Canvas Tote,TOTE-01
+#1001,,,,2,Handmade Soap,SOAP-02
+#1002,2026-12-01 10:30:00 -0600,paid,,4,Linen Cap - Black,CAP-BLK
+#1002,,,,2,Linen Cap - Natural,CAP-NAT
+#1002,,,,2,Handmade Soap,SOAP-02
+#1003,2026-12-02 10:30:00 -0600,paid,,5,Linen Cap - Black,CAP-BLK
+#1003,,,,1,Linen Cap - Natural,CAP-NAT
+#1003,,,,2,Handmade Soap,SOAP-02
+#1004,2026-12-03 10:30:00 -0600,paid,,3,Linen Cap - Black,CAP-BLK
+#1004,,,,2,Linen Cap - Natural,CAP-NAT
+#1004,,,,1,Canvas Tote,TOTE-01
+#1004,,,,2,Handmade Soap,SOAP-02
+#1005,2026-12-04 10:30:00 -0600,paid,,4,Linen Cap - Black,CAP-BLK
+#1005,,,,1,Linen Cap - Natural,CAP-NAT
+#1005,,,,2,Handmade Soap,SOAP-02
+#1006,2026-12-05 10:30:00 -0600,paid,,5,Linen Cap - Black,CAP-BLK
+#1006,,,,2,Linen Cap - Natural,CAP-NAT
+#1006,,,,2,Handmade Soap,SOAP-02
+#1007,2026-12-06 10:30:00 -0600,paid,,3,Linen Cap - Black,CAP-BLK
+#1007,,,,1,Linen Cap - Natural,CAP-NAT
+#1007,,,,1,Canvas Tote,TOTE-01
+#1007,,,,2,Handmade Soap,SOAP-02
+#1008,2026-12-07 10:30:00 -0600,paid,,4,Linen Cap - Black,CAP-BLK
+#1008,,,,2,Linen Cap - Natural,CAP-NAT
+#1008,,,,2,Handmade Soap,SOAP-02
+#1009,2026-12-08 10:30:00 -0600,paid,,5,Linen Cap - Black,CAP-BLK
+#1009,,,,1,Linen Cap - Natural,CAP-NAT
+#1009,,,,2,Handmade Soap,SOAP-02
+#1010,2026-12-09 10:30:00 -0600,paid,,3,Linen Cap - Black,CAP-BLK
+#1010,,,,2,Linen Cap - Natural,CAP-NAT
+#1010,,,,1,Canvas Tote,TOTE-01
+#1010,,,,2,Handmade Soap,SOAP-02
+#1011,2026-12-10 10:30:00 -0600,paid,,4,Linen Cap - Black,CAP-BLK
+#1011,,,,1,Linen Cap - Natural,CAP-NAT
+#1011,,,,2,Handmade Soap,SOAP-02
+#1012,2026-12-11 10:30:00 -0600,paid,,5,Linen Cap - Black,CAP-BLK
+#1012,,,,2,Linen Cap - Natural,CAP-NAT
+#1012,,,,2,Handmade Soap,SOAP-02
+#1013,2026-12-12 10:30:00 -0600,paid,,3,Linen Cap - Black,CAP-BLK
+#1013,,,,1,Linen Cap - Natural,CAP-NAT
+#1013,,,,1,Canvas Tote,TOTE-01
+#1013,,,,2,Handmade Soap,SOAP-02
+#1014,2026-12-13 10:30:00 -0600,paid,,4,Linen Cap - Black,CAP-BLK
+#1014,,,,2,Linen Cap - Natural,CAP-NAT
+#1014,,,,2,Handmade Soap,SOAP-02
+#1015,2026-12-14 10:30:00 -0600,paid,,5,Linen Cap - Black,CAP-BLK
+#1015,,,,1,Linen Cap - Natural,CAP-NAT
+#1015,,,,2,Handmade Soap,SOAP-02
+#1016,2026-12-15 10:30:00 -0600,paid,,3,Linen Cap - Black,CAP-BLK
+#1016,,,,2,Linen Cap - Natural,CAP-NAT
+#1016,,,,1,Canvas Tote,TOTE-01
+#1016,,,,2,Handmade Soap,SOAP-02
+#1017,2026-12-16 10:30:00 -0600,paid,,4,Linen Cap - Black,CAP-BLK
+#1017,,,,1,Linen Cap - Natural,CAP-NAT
+#1017,,,,2,Handmade Soap,SOAP-02
+#1018,2026-12-17 10:30:00 -0600,paid,,5,Linen Cap - Black,CAP-BLK
+#1018,,,,2,Linen Cap - Natural,CAP-NAT
+#1018,,,,2,Handmade Soap,SOAP-02
+#1019,2026-12-18 10:30:00 -0600,paid,,3,Linen Cap - Black,CAP-BLK
+#1019,,,,1,Linen Cap - Natural,CAP-NAT
+#1019,,,,1,Canvas Tote,TOTE-01
+#1019,,,,2,Handmade Soap,SOAP-02
+#1020,2026-12-19 10:30:00 -0600,paid,,4,Linen Cap - Black,CAP-BLK
+#1020,,,,2,Linen Cap - Natural,CAP-NAT
+#1020,,,,2,Handmade Soap,SOAP-02
+#1021,2026-12-20 10:30:00 -0600,paid,,5,Linen Cap - Black,CAP-BLK
+#1021,,,,1,Linen Cap - Natural,CAP-NAT
+#1021,,,,2,Handmade Soap,SOAP-02
+#1022,2026-12-21 10:30:00 -0600,paid,,3,Linen Cap - Black,CAP-BLK
+#1022,,,,2,Linen Cap - Natural,CAP-NAT
+#1022,,,,1,Canvas Tote,TOTE-01
+#1022,,,,2,Handmade Soap,SOAP-02
+#1023,2026-12-22 10:30:00 -0600,paid,,4,Linen Cap - Black,CAP-BLK
+#1023,,,,1,Linen Cap - Natural,CAP-NAT
+#1023,,,,2,Handmade Soap,SOAP-02
+#1024,2026-12-23 10:30:00 -0600,paid,,5,Linen Cap - Black,CAP-BLK
+#1024,,,,2,Linen Cap - Natural,CAP-NAT
+#1024,,,,2,Handmade Soap,SOAP-02
+#1025,2026-12-24 10:30:00 -0600,paid,,3,Linen Cap - Black,CAP-BLK
+#1025,,,,1,Linen Cap - Natural,CAP-NAT
+#1025,,,,1,Canvas Tote,TOTE-01
+#1025,,,,2,Handmade Soap,SOAP-02
+#1026,2026-12-25 10:30:00 -0600,paid,,4,Linen Cap - Black,CAP-BLK
+#1026,,,,2,Linen Cap - Natural,CAP-NAT
+#1026,,,,2,Handmade Soap,SOAP-02
+#1027,2026-12-26 10:30:00 -0600,paid,,5,Linen Cap - Black,CAP-BLK
+#1027,,,,1,Linen Cap - Natural,CAP-NAT
+#1027,,,,2,Handmade Soap,SOAP-02
+#1028,2026-12-27 10:30:00 -0600,paid,,3,Linen Cap - Black,CAP-BLK
+#1028,,,,2,Linen Cap - Natural,CAP-NAT
+#1028,,,,1,Canvas Tote,TOTE-01
+#1028,,,,2,Handmade Soap,SOAP-02
+#1029,2026-12-28 10:30:00 -0600,paid,,4,Linen Cap - Black,CAP-BLK
+#1029,,,,1,Linen Cap - Natural,CAP-NAT
+#1029,,,,2,Handmade Soap,SOAP-02
+#1030,2026-12-29 10:30:00 -0600,paid,,5,Linen Cap - Black,CAP-BLK
+#1030,,,,2,Linen Cap - Natural,CAP-NAT
+#1030,,,,2,Handmade Soap,SOAP-02
+#2001,2026-12-28 12:00:00 -0600,paid,2026-12-28 13:00:00 -0600,50,Linen Cap - Black,CAP-BLK

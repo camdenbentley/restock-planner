@@ -1,0 +1,238 @@
+# restock-planner
+
+Plan when and how much inventory to reorder using your Shopify order and inventory CSV exports. The tool estimates daily demand for every SKU, projects stockouts while accounting for incoming shipments, identifies overstock, and creates draft purchase orders grouped by supplier.
+
+Everything runs locally with Python's standard library. No Shopify API access, account, or third-party packages are required.
+
+## Why
+
+Spreadsheet-based restocking becomes error-prone when orders span multiple rows, inventory is split across locations, and suppliers have different lead times and minimum order quantities. A Shopify merchant described outgrowing manual spreadsheets while bestsellers ran out of stock in [Looking for inventory forecasting for Shopify](https://www.reddit.com/r/shopify/comments/1uin6px/looking_for_inventory_forecasting_for_shopify/). Similar needs appear in [r/ecommerce's inventory forecasting discussion](https://reddit.com/r/ecommerce/comments/1li4kdi/inventory_forecasting/).
+
+This project is an independent implementation of standard reorder-point planning.
+
+## Installation
+
+Requires Python 3.9 or later.
+
+```bash
+pip install "git+https://github.com/camdenbentley/restock-planner.git"
+```
+
+From a local clone:
+
+```bash
+pip install .
+# Or run without installing:
+PYTHONPATH=src python -m restock_planner --help
+```
+
+## Quick start
+
+Export orders from Shopify under **Orders → Export**, and inventory from **Products → Inventory → Export**. Then run:
+
+```bash
+restock-planner --orders orders.csv --inventory inventory.csv
+```
+
+Try the included synthetic data:
+
+```bash
+restock-planner --orders examples/orders.csv --inventory examples/inventory.csv \
+  --suppliers examples/suppliers.csv --incoming examples/incoming.csv --as-of 2026-12-29
+```
+
+Output (the command also warns on stderr that the separate incoming file replaces incoming totals in the inventory file):
+
+```text
+Restock plan as of 2026-12-29 | sales 2026-11-30 to 2026-12-29 (30 days, average) | 30 order(s)
+
+SKU       Status        Available  Incoming  Daily   Cover    Stockout  Reorder by  Order     Cost
+--------  ------------  ---------  --------  -----  ------  ----------  ----------  -----  -------
+CAP-BLK   critical             30         0   4.00    7.5d  2027-01-05  2026-12-29    160  1040.00
+SOAP-02   reorder              10         0   2.00    5.0d  2027-01-03  2026-12-29     60   195.00
+CAP-NAT   ok                   35        20   1.50   36.7d  2027-02-03  2027-01-18      0     0.00
+TOTE-01   overstock           100         0   0.33  300.0d  2027-10-25  2027-09-22      0     0.00
+SCARF-01  discontinued         14         0   0.00       -           -           -      0     0.00
+
+5 SKU(s): 1 critical, 1 reorder, 1 ok, 1 overstock, 1 discontinued. Recommended purchase: 220 unit(s), known cost 1235.00.
+```
+
+The cancelled order in the example is excluded. Black caps are projected to run out before a new 14-day delivery could arrive, so the tool recommends an immediate order, rounded to the supplier's 10-unit case pack.
+
+## More examples
+
+```bash
+# Save an interactive HTML report and draft purchase orders by supplier
+restock-planner --orders examples/orders.csv --inventory examples/inventory.csv \
+  --suppliers examples/suppliers.csv --as-of 2026-12-29 \
+  --format html --output report.html --po-dir purchase-orders
+
+# Limit spending and include orders coming due in the next week
+restock-planner --orders examples/orders.csv --inventory examples/inventory.csv \
+  --suppliers examples/suppliers.csv --as-of 2026-12-29 \
+  --budget 900 --ahead 7 --format json --output report.json
+
+# Give recent sales more weight and prepare for a promotion
+restock-planner --orders orders.csv --inventory inventory.csv \
+  --method weighted --demand-multiplier 1.25
+
+# Combine overlapping exports from the same store
+restock-planner --orders orders-october.csv orders-november.csv --inventory inventory.csv
+
+# Use in a scheduled job; exit with status 1 if any item is critical
+restock-planner --orders orders.csv --inventory inventory.csv --status critical --fail-on critical
+```
+
+## Input formats
+
+CSV files can use UTF-8 (with or without a BOM) or UTF-16 with a BOM, and comma, tab, or semicolon delimiters. Column names are case-insensitive; underscores and spaces are treated equivalently.
+
+### Orders
+
+Shopify order exports are recognized by the **Lineitem quantity** column.
+
+| Column | Required | Meaning |
+| --- | --- | --- |
+| Name | Yes | Order identifier, repeated for each Shopify line item |
+| Created at | Yes, once per order | Order date; the recorded calendar date is used |
+| Lineitem sku | Yes | SKU matched against inventory |
+| Lineitem quantity | Yes | Units ordered |
+| Cancelled at, Financial Status | No | Used to exclude cancelled and voided orders |
+
+A generic CSV can use **order_id,date,sku,quantity**, with optional **cancelled** and **financial_status** columns.
+
+If the same order occurs in multiple files, the last file replaces the entire earlier version. Identical line items within a single file are retained because they may be separate purchases. Only combine files from the same store.
+
+### Inventory
+
+- **Shopify inventory exports:** **SKU**, **Available (not editable)**, optional **Location**, and optional **Incoming (not editable)**. Quantities are summed across locations.
+- **Shopify product exports:** **Variant SKU** and **Variant Inventory Qty**, or **SKU** and **Inventory quantity**. Image-only rows and untracked variants are skipped. Optional cost and vendor columns are read.
+- **Generic CSV:** **sku,available**, with optional **title**, **incoming**, **location**, **unit_cost**, and **supplier**.
+
+Duplicate inventory entries for the same SKU and location are errors. SKU matching is case-sensitive unless **--ignore-case** is used.
+
+### Supplier settings
+
+Pass **--suppliers suppliers.csv** with a required **sku** column and any of these optional columns:
+
+| Column | Meaning |
+| --- | --- |
+| supplier | Supplier name; overrides the inventory vendor |
+| lead_time_days | Days from placing an order to receiving it |
+| cover_days | Days of demand to cover after the new order arrives |
+| unit_cost | Purchase cost per unit |
+| moq | Minimum order quantity |
+| case_pack | Order quantities must be multiples of this number |
+| discontinued | **true** to stop recommending purchases |
+
+See [examples/suppliers.csv](examples/suppliers.csv).
+
+### Incoming shipments
+
+Pass **--incoming incoming.csv** with columns **sku,quantity,expected_date**. Dates are optional. This file **replaces** the incoming totals in the inventory file for the whole run, preventing double counting.
+
+Undated and overdue shipments are assumed to arrive after the SKU's lead time. Change that assumption with **--incoming-days**. Overdue shipments produce a warning.
+
+## How the plan is calculated
+
+1. **Demand:** Divide units sold by the number of calendar days in the sales window, including days with no sales. The window ends on and includes the planning date. The default planning date is today; use **--as-of latest** to plan as of the latest order. **--method weighted** averages the full-window rate and the recent rate equally. The recent period is the shorter of 14 days and half the window, with a minimum of one day.
+2. **Safety stock:** Multiply the population standard deviation of daily sales by the square root of lead time and the normal-distribution value for the chosen service level. Use **--safety-days** for a fixed number of days instead.
+3. **Stock projection:** Consume stock continuously and add incoming shipments at the beginning of their expected day.
+4. **Reorder point:** Daily demand during lead time plus safety stock, rounded up. Inventory position is available stock plus all incoming stock.
+5. **Order quantity:** If reordering is needed, order enough to bring inventory position to demand during lead time plus coverage days, plus safety stock. Apply minimum order quantities and case packs.
+6. **Budget:** Fund items in the same priority order as the report. If a full order does not fit, buy the largest allowed partial quantity and continue to the next item. This is a priority-based allocation, not a global optimizer.
+
+| Status | Meaning |
+| --- | --- |
+| critical | No available stock, or projected stockout before a new order arrives |
+| reorder | Inventory position is at or below the reorder point |
+| upcoming | Reorder will become due within **--ahead** days |
+| ok | No immediate reorder needed |
+| overstock | No incoming stock and projected cover exceeds both **--overstock-days** and the replenishment horizon |
+| no_sales | No demand recorded in the window; no purchase recommended |
+| discontinued | Marked discontinued in supplier settings |
+
+A critical item normally orders its usual replenishment quantity. If enough incoming units exist in total but arrive too late, the tool instead suggests one coverage period of additional stock, so an expedited order can be considered.
+
+## Options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| --orders CSV [CSV ...] | Required | One or more order exports from the same store |
+| --inventory CSV | Required | Inventory or product export |
+| --suppliers CSV | None | Per-SKU supplier settings |
+| --incoming CSV | None | Incoming shipment file |
+| --incoming-days N | SKU lead time | Arrival delay for undated or overdue shipments |
+| --location NAME | All | Include an inventory location; repeat for multiple locations |
+| --ignore-case | Off | Match SKUs case-insensitively |
+| --as-of DATE | today | YYYY-MM-DD, today, or latest |
+| --lookback N | 30 | Days in the sales window |
+| --history-start DATE | None | First day covered by exported history; shortens the window |
+| --method average or weighted | average | Demand estimation method |
+| --lead-time N | 14 | Default supplier lead time in days |
+| --cover-days N | 30 | Days of demand to cover after arrival |
+| --service-level PCT | 95 | Service level for safety stock, from 50 to 99.9 |
+| --safety-days N | Statistical | Fixed safety stock in days |
+| --demand-multiplier X | 1 | Multiply estimated demand |
+| --overstock-days N | 120 | Threshold for overstock |
+| --ahead N | 0 | Include orders due within N days |
+| --budget AMOUNT | None | Maximum purchase cost; requires costs for recommended items |
+| --include-cancelled | Off | Count cancelled and voided orders |
+| --exclude-refunded | Off | Exclude fully refunded orders |
+| --status STATUS ... | All | Filter displayed statuses |
+| --supplier NAME | All | Filter displayed supplier |
+| --format FORMAT | table | table, csv, json, markdown, or html |
+| -o, --output FILE | stdout | Write report to a file |
+| --po-dir DIR | None | Write draft purchase-order CSVs per supplier |
+| --force | Off | Overwrite existing outputs; input files are always protected |
+| --fail-on never, critical, or reorder | never | Exit 1 for critical items, or for critical and reorder items |
+| --quiet | Off | Hide warnings on stderr |
+| --version | | Show version |
+
+Display filters do not change budget allocation or generated purchase orders. Old purchase-order files are not deleted automatically; the tool warns if the directory contains files that the current run did not generate.
+
+Exit codes: **0** success, **1** a condition selected by **--fail-on**, and **2** invalid input or a file error.
+
+## Library use
+
+```python
+from datetime import date
+from restock_planner.inputs import read_inventory, read_orders, sku_normalizer
+from restock_planner.planner import Options, build_plan
+
+key = sku_normalizer()
+orders = read_orders(["examples/orders.csv"], key, [])
+inventory = read_inventory("examples/inventory.csv", key, [])
+plan = build_plan(orders, inventory, Options(as_of=date(2026, 12, 29)))
+print(plan.summary())
+```
+
+## Limitations
+
+- Historical sales during stockouts can underestimate demand. The tool does not automatically infer past stockouts or seasonal patterns.
+- Fully refunded orders count as historical demand unless **--exclude-refunded** is set. Partial refunds are not subtracted.
+- Filtering inventory by location does not filter sales, which are treated as store-wide.
+- All costs are assumed to use one currency.
+- Bundles and renamed SKUs need to be mapped to consistent inventory SKUs before planning.
+- Statistical safety stock assumes independent daily demand.
+- Export a complete date range. If the available history is shorter than the lookback, set **--history-start**.
+
+## Data references
+
+- [Shopify: Exporting orders](https://help.shopify.com/en/manual/fulfillment/managing-orders/exporting-orders)
+- [Shopify: Inventory CSV files](https://help.shopify.com/en/manual/products/inventory/setup/inventory-csv)
+
+## Development
+
+```bash
+PYTHONPATH=src python -m unittest discover -s tests -v
+python examples/generate.py  # regenerate synthetic examples
+```
+
+## Contributing
+
+Bug reports and pull requests are welcome. Include a small synthetic example when reporting an import or calculation problem, and remove customer information from shared data. Add tests for behavior changes and run the test suite before submitting a pull request.
+
+## License
+
+[MIT](LICENSE) © 2026 Camden Bentley.

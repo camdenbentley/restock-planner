@@ -1,0 +1,6 @@
+sku,supplier,lead_time_days,unit_cost,moq,case_pack,discontinued
+CAP-BLK,North Apparel,14,6.50,50,10,false
+CAP-NAT,North Apparel,14,6.50,50,10,false
+TOTE-01,North Apparel,21,4.00,20,10,false
+SOAP-02,Local Goods,5,3.25,24,12,false
+SCARF-01,North Apparel,14,8.00,1,1,true
